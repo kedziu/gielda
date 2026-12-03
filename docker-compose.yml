@@ -1,0 +1,13 @@
+services:
+  gielda:
+    build: .
+    container_name: gielda
+    restart: unless-stopped
+    ports:
+      - "8080:8080"
+    env_file:
+      - .env
+    volumes:
+      - gielda-data:/data
+volumes:
+  gielda-data:

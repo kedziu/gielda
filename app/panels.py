@@ -1,0 +1,330 @@
+"""Panele odwzorowujace skrypty Pine z lekcji (wzory, okna, kolory, poziomy)."""
+from .ta import sma, stdev, ema, shift, mom, ffill_onto, sub
+
+# Paleta stalych kolorow TradingView (Pine v5/v6)
+GREEN, LIME, RED, ORANGE, YELLOW = "#4CAF50", "#00E676", "#F23645", "#FF9800", "#FDD835"
+GRAY, BLUE, PURPLE, TEAL, MAROON = "#787B86", "#2962FF", "#9C27B0", "#089981", "#880E4F"
+
+
+def rgba(h, transp=0):
+    """color.new(h, transp): h = '#RRGGBB' lub (r,g,b)."""
+    if isinstance(h, str):
+        h = h.lstrip("#")
+        r, g, b = int(h[0:2], 16), int(h[2:4], 16), int(h[4:6], 16)
+    else:
+        r, g, b = h
+    return f"rgba({r},{g},{b},{round(1 - transp / 100, 3)})"
+
+
+def rgb(r, g, b):
+    return f"rgb({r},{g},{b})"
+
+
+def get(c, key):
+    return c.execute("select d,v from obs where s=? order by d", (key,)).fetchall()
+
+
+def R(x, k=4):
+    return None if x is None else round(x, k)
+
+
+def pack(pid, title, cal, series, bars, hlines=(), fills=(), bg=None, label=None, table=None, info=None, ytitle=""):
+    n = len(cal)
+    s = max(0, n - bars)
+    sl = lambda a: None if a is None else a[s:]
+    ser = []
+    for q in series:
+        ser.append({"name": q["name"], "kind": q.get("kind", "line"), "width": q.get("width", 1),
+                    "color": q.get("color"), "colors": sl(q.get("colors")), "base": q.get("base"),
+                    "vals": [R(v) for v in sl(q["vals"])]})
+    return {"id": pid, "title": title, "dates": cal[s:], "series": ser, "hlines": list(hlines),
+            "fills": list(fills), "bg": sl(bg), "label": label, "table": table, "info": info or {},
+            "ytitle": ytitle}
+
+
+# ---------------------------------------------------------------- 1. Krzywa rentownosci
+def p_curve(c, bars):
+    d10 = get(c, "DGS10")
+    cal = [d for d, _ in d10]
+    us10 = [v for _, v in d10]
+    us02 = ffill_onto(cal, get(c, "DGS2"))
+    spread = sub(us10, us02)
+    ma = sma(spread, 60)  # input trendLen = 60
+    stan, col = [], []
+    for sp, m in zip(spread, ma):
+        rosnie = sp is not None and m is not None and sp > m
+        if sp is None:
+            stan.append(""); col.append(GRAY)
+        elif sp > 0 and rosnie:
+            stan.append("EKSPANSJA GOSPODARCZA"); col.append(GREEN)
+        elif sp < 0 and rosnie:
+            stan.append("OŻYWIENIE"); col.append(LIME)
+        elif sp > 0 and not rosnie:
+            stan.append("SPOWOLNIENIE"); col.append(ORANGE)
+        else:
+            stan.append("OCZEKIWANIE RECESJI"); col.append(RED)
+    return pack("curve", "Krzywa Rentowności USA - Interpretacja", cal,
+                [{"name": "10Y − 2Y", "width": 3, "colors": col, "vals": spread}], bars,
+                hlines=[{"y": 0, "label": "Granica odwrócenia", "color": GRAY}],
+                bg=[rgba(k, 90) for k in col],
+                label={"text": stan[-1], "y": spread[-1], "color": col[-1], "tc": "#FFFFFF"},
+                info={"script": "Krzywa Rentowności USA - Interpretacja (lekcja 5)", "tf": "dzienny",
+                      "data": "TVC:US10Y → FRED DGS10, TVC:US02Y → FRED DGS2", "lesson": "Lekcja 5; krytyczne zero = odwrócenie krzywej"})
+
+
+# ---------------------------------------------------------------- 2. Indeks Otoczenia Makro PRO
+def zscore(x, n):
+    m, s = sma(x, n), stdev(x, n)
+    return [None if v is None or a is None or b is None else (0 if b == 0 else (v - a) / b) for v, a, b in zip(x, m, s)]
+
+
+def p_macro(c, bars):
+    rut = get(c, "Y:^RUT")
+    cal = [d for d, _ in rut]
+    rutv = [v for _, v in rut]
+    dxy = ffill_onto(cal, get(c, "Y:DX-Y.NYB"))
+    curve = sub(ffill_onto(cal, get(c, "DGS10")), ffill_onto(cal, get(c, "DGS2")))
+    rz, dz, cz = zscore(rutv, 252), zscore(dxy, 252), zscore(curve, 252)
+    raw = [None if a is None or b is None or k is None else a - b + k for a, b, k in zip(rz, dz, cz)]
+    score = ema(raw, 20)
+    reg, col = [], []
+    for v in score:
+        if v is None:
+            reg.append(""); col.append(GRAY)
+        elif v >= 2:
+            reg.append("SILNY WZROST GOSPODARCZY"); col.append(GREEN)
+        elif v >= 1:
+            reg.append("WZROST WSPIERANY PŁYNNOŚCIĄ"); col.append(LIME)
+        elif v >= -1:
+            reg.append("FAZA PRZEJŚCIOWA"); col.append(YELLOW)
+        elif v >= -2:
+            reg.append("ZACIEŚNIANIE FINANSOWE"); col.append(ORANGE)
+        else:
+            reg.append("RYZYKO RECESJI"); col.append(RED)
+    f2 = lambda v: "–" if v is None else f"{v:.2f}"
+    tc = "#FFFFFF"
+    table = {"rows": [[["Russell Z", None, tc], [f2(rz[-1]), None, tc]], [["DXY Z", None, tc], [f2(dz[-1]), None, tc]],
+                      [["Krzywa Z", None, tc], [f2(cz[-1]), None, tc]], [["Stan", None, tc], [reg[-1], None, tc]]]}
+    return pack("macro_pro", "Indeks Otoczenia Makro PRO", cal,
+                [{"name": "Indeks", "width": 4, "colors": col, "vals": score}], bars,
+                hlines=[{"y": 2, "label": "Silny wzrost", "color": GREEN}, {"y": 1, "label": "Wzrost", "color": LIME},
+                        {"y": 0, "label": "Neutralnie", "color": GRAY}, {"y": -1, "label": "Zacieśnianie", "color": ORANGE},
+                        {"y": -2, "label": "Recesja", "color": RED}],
+                bg=[rgba(k, 90) for k in col],
+                label={"text": reg[-1], "y": score[-1], "color": col[-1], "tc": "#FFFFFF"}, table=table,
+                info={"script": "Indeks Otoczenia Makro PRO (lekcja 5)", "tf": "dzienny",
+                      "data": "TVC:RUT → Yahoo ^RUT, TVC:DXY → Yahoo DX-Y.NYB, US10Y/US02Y → FRED DGS10/DGS2",
+                      "lesson": "Wzór: Z(Russell) − Z(DXY) + Z(krzywa), wygładzenie EMA 20, okno 252"})
+
+
+# ---------------------------------------------------------------- 3. Skaner scenariuszy plynnosci
+def p_scanner(c, bars):
+    w = get(c, "WALCL")
+    cal = [d for d, _ in w]
+    walcl = [v / 1000 for _, v in w]
+    tga = [None if v is None else v / 1000 for v in ffill_onto(cal, get(c, "WTREGEN"))]
+    res = [None if v is None else v / 1000 for v in ffill_onto(cal, get(c, "WRESBAL"))]
+    L, thr_pct = 13, 0.1
+    out_bg, scen_l, desc_l, chg_w, chg_t = [], [], [], [], []
+    for i in range(len(cal)):
+        scen, desc, col = "BRAK JASNEGO KIERUNKU", "Stabilizacja lub wzajemne znoszenie sie sil.", rgba(GRAY, 90)
+        wc = tc = None
+        if i >= L and walcl[i] is not None and tga[i] is not None and tga[i - L] is not None:
+            wb, tb = walcl[i - L], tga[i - L]
+            wc, tc = walcl[i] - wb, tga[i] - tb
+            tw, tt = wb * thr_pct / 100, tb * thr_pct / 100
+            wu, wd = wc > tw, wc < -tw
+            wf = not wu and not wd
+            tu, td = tc > tt, tc < -tt
+            tf = not tu and not td
+            if wu and td:
+                scen, desc, col = "PODWOJNE DOLADOWANIE", "Fed kupuje, rzad wydaje. Idealne warunki dla hossy.", rgba(GREEN, 80)
+            elif wf and td:
+                scen, desc, col = "CICHE WSPARCIE", "Fed neutralny, rzad stymuluje rynek wydatkami z TGA.", rgba(BLUE, 85)
+            elif wd and tu:
+                scen, desc, col = "WIELKIE ODKURZANIE", "Fed wyciaga gotowke (QT), rzad sciaga gotowke (TGA). Najgorszy uklad.", rgba(RED, 80)
+            elif wu and tu and tc > wc * 1.5:
+                scen, desc, col = "PUSTY PRZEBIEG", "Fed drukuje, ale rzad przechwytuje srodki do TGA jeszcze szybciej.", rgba(ORANGE, 85)
+            elif wu and tu:
+                scen, desc, col = "DODRUK CZESCIOWO POCHLANIANY", "Fed drukuje, a TGA czesc tej plynnosci odsysa.", rgba(ORANGE, 90)
+            elif wf and tu:
+                scen, desc, col = "ODPLYW Z TGA", "Fed neutralny, rzad odsysa plynnosc przez TGA.", rgba(MAROON, 88)
+            elif wd and tf:
+                scen, desc, col = "ODPLYW Z FED", "Fed redukuje bilans, TGA bez zmian. Plynnosc sie kurczy.", rgba(RED, 88)
+            elif wu and tf:
+                scen, desc, col = "ROZBIEZNOSC", "Rynek zalezny od plynnosci dostarczanej przez Fed.", rgba(PURPLE, 85)
+            elif wd and td:
+                scen, desc, col = "ZATORY HYDRAULICZNE", "Fed zabiera, rzad oddaje. Wysoka zmiennosc, brak jasnego trendu.", rgba(YELLOW, 85)
+        out_bg.append(col); scen_l.append(scen); desc_l.append(desc); chg_w.append(wc); chg_t.append(tc)
+    f1 = lambda v: "–" if v is None else f"{v:.1f}"
+    txt = f"SCENARIUSZ: {scen_l[-1]}\n{desc_l[-1]}\nZmiana Fed: {f1(chg_w[-1])} mld | Zmiana TGA: {f1(chg_t[-1])} mld"
+    return pack("scanner", "Skaner Scenariuszy Płynności Fed v2", cal,
+                [{"name": "Bilans Fed (mld USD)", "width": 2, "color": GRAY, "vals": walcl},
+                 {"name": "TGA (mld USD)", "width": 2, "color": RED, "vals": tga},
+                 {"name": "Rezerwy WRESBAL (mld USD)", "width": 2, "color": BLUE, "vals": res}], bars,
+                bg=out_bg, label={"text": txt, "y": res[-1], "color": out_bg[-1], "tc": "#000000"},
+                info={"script": "Skaner Scenariuszy Plynnosci Fed v2 (lekcja 1)", "tf": "tygodniowy",
+                      "data": "FRED WALCL, WTREGEN, WRESBAL (mln USD → mld USD)",
+                      "lesson": "Okno 13 tygodni, próg neutralności 0,1% bazy"}, ytitle="mld USD")
+
+
+# ---------------------------------------------------------------- 4. GT Macro Engine
+W = {"NFCI": 20.0, "US02Y": 20.0, "HYG_IEF": 15.0, "LQD_IEF": 10.0, "MOVE": 10.0, "DXY": 10.0, "VIX": 10.0, "US10Y": 5.0}
+
+
+def heat(v):
+    if v is None:
+        return rgb(120, 123, 134)
+    if v <= 20: return rgb(0, 100, 0)
+    if v <= 40: return rgb(76, 175, 80)
+    if v <= 60: return rgb(255, 235, 59)
+    if v <= 80: return rgb(255, 152, 0)
+    return rgb(244, 67, 54)
+
+
+def norm100(x, n=252):
+    m, s = sma(x, n), stdev(x, n)
+    out = []
+    for v, a, b in zip(x, m, s):
+        if v is None or a is None or b is None:
+            out.append(None); continue
+        z = (v - a) / b if b != 0 else 0.0
+        z = max(-3.0, min(3.0, z))
+        out.append((z + 3.0) / 6.0 * 100.0)
+    return out
+
+
+def p_gt(c, bars):
+    hyg = get(c, "Y:HYG")
+    cal = [d for d, _ in hyg]
+    hygv = [v for _, v in hyg]
+    F = lambda k: ffill_onto(cal, get(c, k))
+    nfci, us02, us10, ief, lqd, mv, dxy, vix = F("NFCI"), F("DGS2"), F("DGS10"), F("Y:IEF"), F("Y:LQD"), F("Y:^MOVE"), F("Y:DX-Y.NYB"), F("Y:^VIX")
+    neg = lambda x: None if x is None else -x
+    ratio = lambda a, b: None if a is None or b is None or b == 0 else -(a / b)
+    S = {"NFCI": norm100(nfci), "US02Y": norm100([neg(x) for x in us02]), "US10Y": norm100([neg(x) for x in us10]),
+         "HYG_IEF": norm100([ratio(a, b) for a, b in zip(hygv, ief)]), "LQD_IEF": norm100([ratio(a, b) for a, b in zip(lqd, ief)]),
+         "MOVE": norm100(mv), "DXY": norm100(dxy), "VIX": norm100(vix)}
+    n = len(cal)
+    score = []
+    for i in range(n):
+        ws = tot = 0.0
+        for k, wt in W.items():
+            v = S[k][i]
+            if v is not None:
+                ws += wt; tot += v * wt
+        score.append(tot / ws if ws > 0 else 50.0)
+    ef, es = ema(score, 10), ema(score, 30)
+    acc = [None if a is None or b is None else a - b for a, b in zip(score, shift(score, 5))]
+    div = [None if a is None or b is None else a - b for a, b in zip(S["US02Y"], S["NFCI"])]
+    vol = stdev(score, 20)
+    mm = mom(score, 10)
+    piv = []
+    for i in range(n):
+        parts = (acc[i], mm[i], vol[i], div[i])
+        piv.append(None if None in parts else max(0.0, min(100.0, score[i] * 0.45 + acc[i] * 1.5 + mm[i] * 1.2 + vol[i] * 1.5 + div[i] * 0.20)))
+    hist_col, hist_val = [], []
+    for i in range(n):
+        a, p = acc[i], acc[i - 1] if i > 0 else None
+        if a is None:
+            hist_col.append(rgba(GRAY, 100)); hist_val.append(None); continue
+        if a >= 0:
+            hist_col.append(rgb(38, 166, 154) if (p is not None and a > p) else rgb(128, 203, 196))
+        else:
+            hist_col.append(rgb(239, 83, 80) if (p is not None and a < p) else rgb(239, 154, 154))
+        hist_val.append(a * 2 + 50)
+    # ostatnia swieca: tabela dashboardu
+    g, a, pv, sv = score[-1], acc[-1], piv[-1], S["VIX"][-1]
+    if g > 75 and pv is not None and pv > 70: phase = "Pivot Risk"
+    elif g > 65 or (sv is not None and sv > 70): phase = "Financial Stress"
+    elif g > 50 and a is not None and a > 0: phase = "Late Tightening"
+    elif g > 50 and a is not None and a <= 0: phase = "Early Tightening"
+    elif g <= 35: phase = "Liquidity Expansion"
+    else: phase = "Normal"
+    nz = lambda v: 50.0 if v is None else v
+    credit = (nz(S["HYG_IEF"][-1]) + nz(S["LQD_IEF"][-1])) / 2
+    bond = (nz(S["US02Y"][-1]) + nz(S["MOVE"][-1])) / 2 if S["MOVE"][-1] is not None else nz(S["US02Y"][-1])
+    f1 = lambda v: "NaN" if v is None else f"{v:.1f}"
+    WH, HD, DK = "#FFFFFF", rgb(30, 41, 59), rgb(15, 23, 42)
+    cell = lambda t, bg, tc: [t, bg, tc]
+    bull = ef[-1] is not None and es[-1] is not None and ef[-1] > es[-1]
+    rows = [[cell("GT MACRO ENGINE", HD, WH), cell("METRYKA", HD, WH)],
+            [cell("Indeks warunków finansowych", None, WH), cell(f1(S["NFCI"][-1]), heat(S["NFCI"][-1]), "#000")],
+            [cell("Stosunek obligacji korporacyjnych o wysokim ryzyku do bezpiecznych obligacji skarbowych", None, WH), cell(f1(credit), heat(credit), "#000")],
+            [cell("Siła dolara amerykańskiego.", None, WH), cell(f1(S["DXY"][-1]), heat(S["DXY"][-1]), "#000")],
+            [cell("Zmienność na rynku obligacji (MOVE Index) oraz rentowności krótkoterminowe.", None, WH), cell(f1(bond), heat(bond), "#000")],
+            [cell("Indeks strachu/zmienności na rynku akcji S&P 500.", None, WH), cell(f1(sv), heat(sv), "#000")],
+            [cell("Presja na FED", None, WH), cell(f1(S["US02Y"][-1]), heat(S["US02Y"][-1]), "#000")],
+            [cell("GT MACRO SCORE", HD, YELLOW), cell(f1(g), heat(g), "#000")],
+            [cell("Prawdopodobieństwo, że FED zostanie zmuszony do gwałtownego cięcia stóp/dostarczenia płynności.", HD, WH), cell(f1(pv) + "%", heat(pv), "#000")],
+            [cell("Obecna faza cyklu makroekonomicznego wyliczoną na podstawie poziomu presji i jej przyspieszenia.", HD, WH), cell(phase, rgb(51, 65, 85), WH)],
+            [cell("Trend System", None, WH), cell("BULLISH" if bull else "BEARISH", None, RED if bull else GREEN)]]
+    dash = lambda col: {"color": rgba(col, 50), "dash": True}
+    hl = [{"y": 100, "label": "100", "color": rgba(GRAY, 80)}, {"y": 80, "label": "80", "color": rgba(RED, 50)},
+          {"y": 60, "label": "60", "color": rgba(ORANGE, 50)}, {"y": 40, "label": "40", "color": rgba(GREEN, 50)},
+          {"y": 20, "label": "20", "color": rgba(TEAL, 50)}, {"y": 0, "label": "0", "color": rgba(GRAY, 80)}]
+    return pack("gt_macro", "GT Macro Engine", cal,
+                [{"name": "Acceleration Histogram", "kind": "hist", "base": 50, "colors": hist_col, "vals": hist_val},
+                 {"name": "GT Divergence", "width": 1, "color": rgba(YELLOW, 40), "vals": div},
+                 {"name": "EMA Slow", "width": 2, "color": PURPLE, "vals": es},
+                 {"name": "EMA Fast", "width": 1, "color": BLUE, "vals": ef},
+                 {"name": "GT Macro Score", "width": 3, "colors": [heat(v) for v in score], "vals": score}], bars,
+                hlines=hl, fills=[{"y1": 80, "y2": 100, "color": rgba(RED, 90)}, {"y1": 0, "y2": 20, "color": rgba(GREEN, 90)}],
+                table={"rows": rows, "wide": True},
+                info={"script": "GT Macro Engine (lekcja 8)", "tf": "dzienny",
+                      "data": "NFCI → FRED; US02Y/US10Y → FRED DGS2/DGS10; HYG, IEF, LQD, ^MOVE, DX-Y.NYB, ^VIX → Yahoo",
+                      "lesson": "Wagi 20/20/15/10/10/10/10/5, okno z-score 252, EMA 10/30; wagi i progi są autorskie"})
+
+
+# ---------------------------------------------------------------- 5. EFFR vs IORB (skala z lekcji 7)
+def p_effr_iorb(c, bars):
+    io = get(c, "IORB")
+    cal = [d for d, _ in io]
+    iov = [v for _, v in io]
+    ef = ffill_onto(cal, get(c, "EFFR"))
+    sp = [None if a is None or b is None else (a - b) * 100 for a, b in zip(iov, ef)]
+    col = [GRAY if v is None else GREEN if v >= 7 else YELLOW if v >= 4 else ORANGE if v >= 2 else RED for v in sp]
+    names = ["super", "jeszcze okej", "wystarczająco", "alarmująco"]
+    cur = "" if sp[-1] is None else names[0 if sp[-1] >= 7 else 1 if sp[-1] >= 4 else 2 if sp[-1] >= 2 else 3]
+    return pack("effr_iorb", "EFFR vs IORB – Liquidity Monitor", cal,
+                [{"name": "IORB − EFFR (bp)", "width": 2, "colors": col, "vals": sp}], bars,
+                hlines=[{"y": 7, "label": "7 bp: super", "color": GREEN}, {"y": 4, "label": "4 bp: jeszcze okej", "color": YELLOW},
+                        {"y": 2, "label": "2 bp: wystarczająco", "color": ORANGE}, {"y": 0, "label": "0: krytyczne", "color": RED}],
+                fills=[{"y1": 7, "y2": 1000, "color": rgba(GREEN, 92)}, {"y1": 4, "y2": 7, "color": rgba(YELLOW, 92)},
+                       {"y1": 2, "y2": 4, "color": rgba(ORANGE, 92)}, {"y1": -1000, "y2": 2, "color": rgba(RED, 92)}],
+                label={"text": cur, "y": sp[-1], "color": col[-1], "tc": "#000000"},
+                info={"script": "EFFR vs IORB – Liquidity Monitor (lekcja 7)", "tf": "dzienny",
+                      "data": "FRED IORB, EFFR", "lesson": "Skala 4-stopniowa z lekcji 7 (7/4/2–3/0–1 bp). Oryginalny skrypt miał progi 10/5 – tu wg lekcji."}, ytitle="bp")
+
+
+# ---------------------------------------------------------------- 6. SOFR - EFFR
+def p_sofr(c, bars):
+    s = get(c, "SOFR")
+    cal = [d for d, _ in s]
+    sv = [v for _, v in s]
+    ef = ffill_onto(cal, get(c, "EFFR"))
+    sp = [None if a is None or b is None else (a - b) * 100 for a, b in zip(sv, ef)]
+    col = [GRAY if v is None else RED if v > 0 else GREEN for v in sp]
+    return pack("sofr_effr", "SOFR − EFFR (SOFR wall)", cal, [{"name": "SOFR − EFFR (bp)", "width": 2, "colors": col, "vals": sp}], bars,
+                hlines=[{"y": 0, "label": "SOFR = FFR", "color": GRAY}],
+                fills=[{"y1": 0, "y2": 1000, "color": rgba(RED, 94)}],
+                info={"script": "Monitor Płynności FED: SOFR vs EFFR (lekcja 2/6)", "tf": "dzienny", "data": "FRED SOFR, EFFR",
+                      "lesson": "Problem, gdy SOFR rośnie i przekracza FFR (lekcja 6); progu w bp nie podano"}, ytitle="bp")
+
+
+# ---------------------------------------------------------------- 7. MOVE
+def p_move(c, bars):
+    m = get(c, "Y:^MOVE")
+    cal = [d for d, _ in m]
+    v = [x for _, x in m]
+    col = [RED if x >= 118 else ORANGE if x >= 100 else YELLOW if x >= 79 else GREEN for x in v]
+    return pack("move", "MOVE Index (zmienność obligacji)", cal, [{"name": "MOVE", "width": 2, "colors": col, "vals": v}], bars,
+                hlines=[{"y": 150, "label": "150 kryzys", "color": RED}, {"y": 118, "label": "118 panika", "color": MAROON},
+                        {"y": 100, "label": "100 wyraźny niepokój", "color": ORANGE}, {"y": 79, "label": "79 okej poniżej", "color": GREEN}],
+                info={"script": "MOVE ze strefami (lekcja 7)", "tf": "dzienny", "data": "Yahoo ^MOVE",
+                      "lesson": "Strefy prowadzącego: 150 / 118 / 100 / 79; to jego wyliczenie względem zachowania giełdy"})
+
+
+PANELS = [("scanner", "Płynność systemowa", p_scanner), ("effr_iorb", "Płynność systemowa", p_effr_iorb),
+          ("sofr_effr", "Płynność systemowa", p_sofr), ("curve", "Sentyment", p_curve),
+          ("macro_pro", "Sentyment", p_macro), ("move", "Sentyment", p_move), ("gt_macro", "Makro", p_gt)]
