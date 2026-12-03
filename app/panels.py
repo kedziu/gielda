@@ -303,13 +303,18 @@ def p_sofr(c, bars):
     cal = [d for d, _ in s]
     sv = [v for _, v in s]
     ef = ffill_onto(cal, get(c, "EFFR"))
-    sp = [None if a is None or b is None else (a - b) * 100 for a, b in zip(sv, ef)]
-    col = [GRAY if v is None else RED if v > 0 else GREEN for v in sp]
-    return pack("sofr_effr", "SOFR − EFFR (SOFR wall)", cal, [{"name": "SOFR − EFFR (bp)", "width": 2, "colors": col, "vals": sp}], bars,
-                hlines=[{"y": 0, "label": "SOFR = FFR", "color": GRAY}],
-                fills=[{"y1": 0, "y2": 1000, "color": rgba(RED, 94)}],
-                info={"script": "Monitor Płynności FED: SOFR vs EFFR (lekcja 2/6)", "tf": "dzienny", "data": "FRED SOFR, EFFR",
-                      "lesson": "Problem, gdy SOFR rośnie i przekracza FFR (lekcja 6); progu w bp nie podano"}, ytitle="bp")
+    sr = ffill_onto(cal, get(c, "SRFTSYD"))
+    sp = [None if a is None or b is None else a - b for a, b in zip(sv, ef)]
+    dist = [None if a is None or b is None else a - b for a, b in zip(sr, sv)]
+    col = [GRAY if v is None else RED if v > 0 else ORANGE if v > -0.05 else GREEN for v in sp]
+    bg = [rgba(RED, 90) if (v is not None and v > 0) else "rgba(0,0,0,0)" for v in sp]
+    return pack("sofr_effr", "Monitor Płynności FED: SOFR vs EFFR", cal,
+                [{"name": "Spread SOFR - EFFR", "kind": "hist", "base": 0, "colors": col, "vals": sp},
+                 {"name": "Odległość do Sufitu SRF", "width": 2, "color": BLUE, "vals": dist}], bars,
+                hlines=[{"y": 0, "label": "Poziom Zero", "color": GRAY}], bg=bg,
+                info={"script": "Monitor Płynności FED: SOFR vs EFFR (lekcja 2)", "tf": "dzienny",
+                      "data": "FRED SOFR, EFFR, SRFTSYD (stawka Standing Repo)",
+                      "lesson": "Spread>0 czerwony, >−0,05 pomarańczowy, inaczej zielony; tło czerwone przy spreadzie>0; niebieska linia = SRF − SOFR (p.p.)"}, ytitle="p.p.")
 
 
 # ---------------------------------------------------------------- 7. MOVE

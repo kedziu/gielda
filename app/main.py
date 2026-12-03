@@ -13,7 +13,7 @@ FRED = "https://api.stlouisfed.org/fred/series/observations"
 # id serii FRED -> opis (zrodlo: lekcje 1-9; ID do weryfikacji po pierwszym pobraniu)
 SERIES = {
     "EFFR": "Effective Fed Funds Rate", "IORB": "Interest on Reserve Balances",
-    "SOFR": "Secured Overnight Financing Rate", "WALCL": "Bilans Fed (mln USD)",
+    "SOFR": "Secured Overnight Financing Rate", "SRFTSYD": "Stawka Standing Repo (SRF)", "WALCL": "Bilans Fed (mln USD)",
     "WRESBAL": "Rezerwy bankow (mln USD)", "WTREGEN": "TGA (mln USD)",
     "DGS2": "Rentownosc 2Y", "DGS10": "Rentownosc 10Y",
     "BAMLH0A0HYM2": "Spread HY OAS", "VIXCLS": "VIX", "NFCI": "NFCI",
