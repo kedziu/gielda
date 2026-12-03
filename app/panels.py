@@ -580,10 +580,55 @@ def p_effr_iorb_script(c, bars, safe=10, danger=5):
                 ytitle="bp")
 
 
+
+# ---------------------------------------------------------------- Lekcja 9: Carry Trade & Unwind Monitor
+def p_carry(c, bars, fast=20, slow=50, rl=14, vth=20):
+    ud = _weekly(get(c, "Y:JPY=X"))
+    keys = sorted(ud)
+    cal = [ud[k][0] for k in keys]
+    px = [ud[k][1] for k in keys]
+    vw = _weekly(get(c, "Y:^VIX"))
+    vix, last = [], None
+    for k in keys:
+        if k in vw:
+            last = vw[k][1]
+        vix.append(last)
+    mf, ms, rc = sma(px, fast), sma(px, slow), _roc(px, rl)
+    idx, col, bg = [], [], []
+    for a, b, r_, v in zip(mf, ms, rc, vix):
+        if a is None or b is None or r_ is None or v is None:
+            idx.append(None); col.append(ORANGE); bg.append("rgba(0,0,0,0)"); continue
+        ts = 40.0 if a > b else -40.0
+        rs = max(min(r_ * 10.0, 40.0), -40.0)
+        vs = 20.0 if v < 15.0 else (-20.0 if v > vth else 0.0)
+        x = ts + rs + vs
+        idx.append(x)
+        col.append(GREEN if x > 20 else RED if x < -20 else ORANGE)
+        bg.append(rgba(RED, 85) if x < -50 else rgba(GREEN, 90) if x > 50 else "rgba(0,0,0,0)")
+    x = idx[-1]
+    up = mf[-1] is not None and ms[-1] is not None and mf[-1] > ms[-1]
+    st = "–" if x is None else ("CARRY TRADE AKTYWNY" if x > 30 else "UNWIND (WYCOFYWANIE)" if x < -30 else "NEUTRALNY / KONSOLIDACJA")
+    stc = GRAY if x is None else (GREEN if x > 30 else RED if x < -30 else ORANGE)
+    vl = vix[-1]
+    BG = "rgba(0,0,0,0.8)"
+    rows = [[["Stan Rynku:", BG, "#FFFFFF"], [st, BG, stc]],
+            [["USDJPY Trend:", BG, "#FFFFFF"], ["Wzrostowy (Jen Słaby)" if up else "Spadkowy (Jen Silny)", BG, GREEN if up else RED]],
+            [["VIX Volatility:", BG, "#FFFFFF"], ["–" if vl is None else f"{vl:.1f}", BG, RED if (vl or 0) > vth else GREEN]]]
+    return pack("carry", "Carry Trade & Unwind Monitor", cal,
+                [{"name": "Carry Index", "width": 2, "colors": col, "vals": idx}], bars,
+                hlines=[{"y": 50, "label": "Silny Carry Trade", "color": rgba(GREEN, 50)},
+                        {"y": 0, "label": "Poziom Neutralny", "color": GRAY, "solid": True},
+                        {"y": -50, "label": "Ryzyko Unwindu", "color": rgba(RED, 50)}],
+                bg=bg, table={"rows": rows},
+                info={"script": "Carry Trade & Unwind Monitor v6 (lekcja 9)", "tf": "tygodniowy",
+                      "data": "Yahoo JPY=X (USDJPY), ^VIX",
+                      "lesson": "Trend SMA 20/50 ±40, ROC 14×10 w ±40, VIX <15 +20 / >20 −20; zielony >20, czerwony <−20; tło poniżej −50 / powyżej 50. Wykres tygodniowy wg lekcji"}, ytitle="")
+
 PANELS = [("scanner", "Płynność systemowa", p_scanner_v1), ("scanner_v2", "Płynność systemowa", p_scanner), ("effr_iorb", "Płynność systemowa", p_effr_iorb),
           ("sofr_effr", "Płynność systemowa", p_sofr), ("curve", "Sentyment", p_curve),
           ("macro_pro", "Sentyment", p_macro), ("move", "Sentyment", p_move), ("gt_macro", "Makro", p_gt),
           ("multiplier", "Inflacja", p_multiplier), ("hp_index", "Inflacja", p_hp),
           ("eurodollar", "Waluty i kredyt", p_eurodollar), ("credit_destr", "Waluty i kredyt", p_credit_destr),
           ("repo_regime", "Płynność systemowa", p_repo_regime),
-          ("effr_iorb_script", "Płynność systemowa", p_effr_iorb_script)]
+          ("effr_iorb_script", "Płynność systemowa", p_effr_iorb_script),
+          ("carry", "Waluty i kredyt", p_carry)]

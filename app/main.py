@@ -48,7 +48,7 @@ def db():
     return c
 
 
-YAHOO = ["^NDX", "^RUT", "DX-Y.NYB", "^MOVE", "HYG", "IEF", "LQD", "^VIX"]
+YAHOO = ["^NDX", "^RUT", "DX-Y.NYB", "^MOVE", "HYG", "IEF", "LQD", "^VIX", "JPY=X"]
 YURL = "https://query1.finance.yahoo.com/v8/finance/chart/"
 
 
