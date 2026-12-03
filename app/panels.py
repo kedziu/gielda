@@ -374,6 +374,76 @@ def p_scanner_v1(c, bars):
                       "lesson": "Okno 13 tygodni, jeden próg neutralności 0,1% bilansu Fed sprzed okna"}, ytitle="mld USD")
 
 
+
+# ---------------------------------------------------------------- 8. Lekcja 3: Mnoznik pieniezny ROC i HP Index
+def _roc(x, n):
+    out = []
+    for i, v in enumerate(x):
+        b = x[i - n] if i >= n else None
+        out.append(None if v is None or b is None or b == 0 else (v - b) / b * 100.0)
+    return out
+
+
+def p_multiplier(c, bars):
+    m2 = get(c, "M2SL")
+    cal = [d for d, _ in m2]
+    m2v = [v for _, v in m2]
+    base = ffill_onto(cal, get(c, "BOGMBASE"))
+    mult = [None if a is None or b is None or b == 0 else a / b for a, b in zip(m2v, base)]
+    roc = _roc(mult, 12)
+    col = [GRAY if v is None else (rgba(GREEN, 30) if v >= 0 else rgba(RED, 30)) for v in roc]
+    return pack("multiplier", "Mnożnik Pieniężny - Tempo Zmian (ROC)", cal,
+                [{"name": "Tempo Zmian Delta (YoY)", "kind": "hist", "base": 0, "colors": col, "vals": roc}], bars,
+                hlines=[{"y": 0, "label": "Linia Zero", "color": GRAY, "solid": True}],
+                info={"script": "Mnożnik Pieniężny - Tempo Zmian (ROC) (lekcja 3)", "tf": "miesięczny",
+                      "data": "FRED M2SL / BOGMBASE (mnożnik = M2 / baza monetarna)",
+                      "lesson": "ROC 12 miesięcy; zielony ≥0 (akceleracja transmisji kredytu), czerwony <0; spadek przy niskich rezerwach = ostrzeżenie"}, ytitle="%")
+
+
+def _weekly(pairs):
+    import datetime as dt
+    out = {}
+    for d, v in pairs:
+        if v is None:
+            continue
+        y, w, _ = dt.date.fromisoformat(d).isocalendar()
+        out[(y, w)] = (d, v)
+    return out
+
+
+def p_hp(c, bars):
+    import datetime as dt
+    nd = _weekly(get(c, "Y:^NDX"))
+    keys = sorted(nd)
+    cal = [nd[k][0] for k in keys]
+    def wk(pairs):
+        w = _weekly(pairs); out = []; last = None
+        for k in keys:
+            if k in w:
+                last = w[k][1]
+            out.append(last)
+        return out
+    nasdaq = [nd[k][1] for k in keys]
+    dxy = wk(get(c, "Y:DX-Y.NYB"))
+    us10 = wk(get(c, "DGS10"))
+    pce = ffill_onto(cal, get(c, "PCEPILFE"))
+    m2 = ffill_onto(cal, get(c, "M2SL"))
+    L = 12
+    r = {k: _roc(v, L) for k, v in dict(n=nasdaq, d=dxy, u=us10, p=pce, m=m2).items()}
+    idx = []
+    for m_, n_, d_, u_, p_ in zip(r["m"], r["n"], r["d"], r["u"], r["p"]):
+        idx.append(None if None in (m_, n_, d_, u_, p_) else m_ * 0.35 + n_ * 0.25 - d_ * 0.20 + u_ * 0.10 + p_ * 0.10)
+    sm = ema(idx, 5)
+    return pack("hp_index", "HP Index", cal,
+                [{"name": "Czuły", "width": 1, "color": BLUE, "vals": idx},
+                 {"name": "Wygładzony", "width": 3, "color": BLUE, "vals": sm}], bars,
+                hlines=[{"y": 0, "label": "Neutral", "color": BLUE}],
+                info={"script": "HP Index (lekcja 3)", "tf": "tygodniowy",
+                      "data": "Yahoo ^NDX, DX-Y.NYB; FRED DGS10 (US10Y), PCEPILFE (Core PCE), M2SL",
+                      "lesson": "ROC 12 z wagami M2 0,35, NDX 0,25, DXY −0,20, US10Y 0,10, Core PCE 0,10; EMA 5. Wykres tygodniowy to założenie (skrypt nie podaje interwału wykresu)"}, ytitle="")
+
+
 PANELS = [("scanner", "Płynność systemowa", p_scanner_v1), ("scanner_v2", "Płynność systemowa", p_scanner), ("effr_iorb", "Płynność systemowa", p_effr_iorb),
           ("sofr_effr", "Płynność systemowa", p_sofr), ("curve", "Sentyment", p_curve),
-          ("macro_pro", "Sentyment", p_macro), ("move", "Sentyment", p_move), ("gt_macro", "Makro", p_gt)]
+          ("macro_pro", "Sentyment", p_macro), ("move", "Sentyment", p_move), ("gt_macro", "Makro", p_gt),
+          ("multiplier", "Inflacja", p_multiplier), ("hp_index", "Inflacja", p_hp)]

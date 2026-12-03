@@ -16,7 +16,7 @@ SERIES = {
     "SOFR": "Secured Overnight Financing Rate", "SRFTSYD": "Stawka Standing Repo (SRF)", "WALCL": "Bilans Fed (mln USD)",
     "WRESBAL": "Rezerwy bankow (mln USD)", "WTREGEN": "TGA (mln USD)",
     "DGS2": "Rentownosc 2Y", "DGS10": "Rentownosc 10Y",
-    "BAMLH0A0HYM2": "Spread HY OAS", "VIXCLS": "VIX", "NFCI": "NFCI",
+    "BAMLH0A0HYM2": "Spread HY OAS", "M2SL": "M2 (mld USD)", "BOGMBASE": "Baza monetarna (mln USD)", "PCEPILFE": "Core PCE (indeks)", "VIXCLS": "VIX", "NFCI": "NFCI",
 }
 # progi z lekcji 7 (EFFR vs IORB, w bp) - wartosci prowadzacego, nie standard rynkowy
 T_IORB = (7, 4, 2)
@@ -47,7 +47,7 @@ def db():
     return c
 
 
-YAHOO = ["^RUT", "DX-Y.NYB", "^MOVE", "HYG", "IEF", "LQD", "^VIX"]
+YAHOO = ["^NDX", "^RUT", "DX-Y.NYB", "^MOVE", "HYG", "IEF", "LQD", "^VIX"]
 YURL = "https://query1.finance.yahoo.com/v8/finance/chart/"
 
 
