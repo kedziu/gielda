@@ -17,6 +17,7 @@ SERIES = {
     "WRESBAL": "Rezerwy bankow (mln USD)", "WTREGEN": "TGA (mln USD)",
     "DGS2": "Rentownosc 2Y", "DGS10": "Rentownosc 10Y",
     "BAMLH0A0HYM2": "Spread HY OAS", "M2SL": "M2 (mld USD)", "BOGMBASE": "Baza monetarna (mln USD)", "PCEPILFE": "Core PCE (indeks)", "VIXCLS": "VIX", "NFCI": "NFCI",
+    "SOFRVOL": "Wolumen SOFR (mld USD)", "WSHOMCB": "MBS w bilansie Fed (mln USD)",
 }
 # progi z lekcji 7 (EFFR vs IORB, w bp) - wartosci prowadzacego, nie standard rynkowy
 T_IORB = (7, 4, 2)

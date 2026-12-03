@@ -514,8 +514,51 @@ def p_credit_destr(c, bars):
                       "lesson": "Min-max 0–100 z okna 20 dla spreadu HY i DXY, średnia, EMA 9; >80 destrukcja, <20 luz; przecięcie sygnału z dołu = głód dolarów"}, ytitle="")
 
 
+
+# ---------------------------------------------------------------- 10. Lekcja 6: wolumen SOFR i koszt finansowania (bez skryptu - z transkrypcji)
+def p_repo_regime(c, bars):
+    v = get(c, "SOFRVOL")
+    cal = [d for d, _ in v]
+    vol = [x for _, x in v]
+    sofr = ffill_onto(cal, get(c, "SOFR"))
+    effr = ffill_onto(cal, get(c, "EFFR"))
+    spr = sub(sofr, effr)
+    L = 20  # okno porownania wolumenu (zalozenie)
+    reg, col = [], []
+    for i in range(len(cal)):
+        b = vol[i - L] if i >= L else None
+        s = spr[i]
+        if b is None or not b or s is None:
+            reg.append(""); col.append(GRAY); continue
+        ch = (vol[i] / b - 1) * 100
+        napiecie = s > 0.05
+        if ch <= -10 and napiecie:
+            reg.append("STRES SYSTEMU"); col.append(RED)
+        elif ch < -3 and napiecie:
+            reg.append("DELEWAROWANIE"); col.append(ORANGE)
+        elif ch < -3:
+            reg.append("MNIEJSZA AKTYWNOŚĆ"); col.append(GRAY)
+        elif napiecie:
+            reg.append("EKSPANSJA Z NAPIĘCIEM"); col.append(YELLOW)
+        else:
+            reg.append("ZDROWA EKSPANSJA"); col.append(GREEN)
+    f = lambda x, k=1: "–" if x is None else f"{x:.{k}f}"
+    tc = "#FFFFFF"
+    table = {"rows": [[["Wolumen SOFR", None, tc], [f(vol[-1]) + " mld $", None, tc]],
+                      [["SOFR − EFFR", None, tc], [f(None if spr[-1] is None else spr[-1] * 100) + " bp", None, tc]],
+                      [["Stan", None, tc], [reg[-1], None, tc]]]}
+    return pack("repo_regime", "Wolumen SOFR + koszt finansowania (shadow banking)", cal,
+                [{"name": "Wolumen SOFR (mld $)", "width": 2, "colors": col, "vals": vol}], bars,
+                bg=[rgba(k, 90) for k in col], label={"text": reg[-1], "y": vol[-1], "color": col[-1], "tc": tc}, table=table,
+                info={"script": "brak skryptu - panel z transkrypcji lekcji 6", "tf": "dzienny",
+                      "data": "FRED SOFRVOL, SOFR, EFFR",
+                      "lesson": "Wolumen = ile finansowania zabezpieczonego papierami; SOFR−EFFR = jego koszt. Spadek wolumenu sam nie jest problemem; problem, gdy towarzyszy mu wzrost SOFR ponad FFR. Progi (−3%/−10% w 20 dni, 5 bp) są moje, nie z lekcji."},
+                ytitle="mld $")
+
+
 PANELS = [("scanner", "Płynność systemowa", p_scanner_v1), ("scanner_v2", "Płynność systemowa", p_scanner), ("effr_iorb", "Płynność systemowa", p_effr_iorb),
           ("sofr_effr", "Płynność systemowa", p_sofr), ("curve", "Sentyment", p_curve),
           ("macro_pro", "Sentyment", p_macro), ("move", "Sentyment", p_move), ("gt_macro", "Makro", p_gt),
           ("multiplier", "Inflacja", p_multiplier), ("hp_index", "Inflacja", p_hp),
-          ("eurodollar", "Waluty i kredyt", p_eurodollar), ("credit_destr", "Waluty i kredyt", p_credit_destr)]
+          ("eurodollar", "Waluty i kredyt", p_eurodollar), ("credit_destr", "Waluty i kredyt", p_credit_destr),
+          ("repo_regime", "Płynność systemowa", p_repo_regime)]
