@@ -158,7 +158,7 @@ def p_scanner(c, bars):
         out_bg.append(col); scen_l.append(scen); desc_l.append(desc); chg_w.append(wc); chg_t.append(tc)
     f1 = lambda v: "–" if v is None else f"{v:.1f}"
     txt = f"SCENARIUSZ: {scen_l[-1]}\n{desc_l[-1]}\nZmiana Fed: {f1(chg_w[-1])} mld | Zmiana TGA: {f1(chg_t[-1])} mld"
-    return pack("scanner", "Skaner Scenariuszy Płynności Fed v2", cal,
+    return pack("scanner_v2", "Skaner Scenariuszy Płynności Fed v2", cal,
                 [{"name": "Bilans Fed (mld USD)", "width": 2, "color": GRAY, "vals": walcl},
                  {"name": "TGA (mld USD)", "width": 2, "color": RED, "vals": tga},
                  {"name": "Rezerwy WRESBAL (mld USD)", "width": 2, "color": BLUE, "vals": res}], bars,
@@ -325,6 +325,50 @@ def p_move(c, bars):
                       "lesson": "Strefy prowadzącego: 150 / 118 / 100 / 79; to jego wyliczenie względem zachowania giełdy"})
 
 
-PANELS = [("scanner", "Płynność systemowa", p_scanner), ("effr_iorb", "Płynność systemowa", p_effr_iorb),
+
+# ---------------------------------------------------------------- 1b. Skaner v1 (lekcja 1, dokładnie jak skrypt)
+def p_scanner_v1(c, bars):
+    w = get(c, "WALCL")
+    cal = [d for d, _ in w]
+    walcl = [v / 1000 for _, v in w]
+    tga = [None if v is None else v / 1000 for v in ffill_onto(cal, get(c, "WTREGEN"))]
+    res = [None if v is None else v / 1000 for v in ffill_onto(cal, get(c, "WRESBAL"))]
+    L = 13
+    out_bg, scen_l, desc_l = [], [], []
+    for i in range(len(cal)):
+        scen, desc, col = "Brak jasnego kierunku", "Stabilizacja lub wzajemne znoszenie sie sil.", rgba(GRAY, 90)
+        if i >= L and walcl[i] is not None and tga[i] is not None and tga[i - L] is not None:
+            wc = walcl[i] - walcl[i - L]
+            tc = tga[i] - tga[i - L]
+            thr = walcl[i - L] * 0.001          # jeden prog dla obu serii, jak w skrypcie
+            wu, wd = wc > thr, wc < -thr
+            ws = not wu and not wd
+            tu, td = tc > thr, tc < -thr
+            tsd = not tu and not td
+            if wu and td:
+                scen, desc, col = "PODWOJNE DOLADOWANIE", "Fed kupuje, Rzad wydaje. Idealne warunki dla hossy.", rgba(GREEN, 80)
+            elif ws and td:
+                scen, desc, col = "CICHE WSPARCIE", "Fed neutralny, ale Rzad stymuluje rynek wydatkami z TGA.", rgba(BLUE, 85)
+            elif wd and tu:
+                scen, desc, col = "WIELKIE ODKURZANIE", "Fed wyciaga kase (QT), Rzad sciaga gotowke (TGA). Najgorszy uklad.", rgba(RED, 80)
+            elif wu and tc > wc * 1.5:
+                scen, desc, col = "PUSTY PRZEBIEG", "Fed drukuje, ale Rzad przechwytuje srodki do TGA jeszcze szybciej.", rgba(ORANGE, 85)
+            elif wu and tsd:
+                scen, desc, col = "ROZBIEZNOSC", "Rynek calkowicie zalezny od plynnosci dostarczanej przez Fed.", rgba(PURPLE, 85)
+            elif wd and td:
+                scen, desc, col = "ZATORY HYDRAULICZNE", "Fed zabiera, Rzad oddaje. Wysoka zmiennosc, brak jasnego trendu.", rgba(YELLOW, 85)
+        out_bg.append(col); scen_l.append(scen); desc_l.append(desc)
+    txt = f"SCENARIUSZ: {scen_l[-1]}\n{desc_l[-1]}"
+    return pack("scanner", "Skaner Scenariuszy Płynności Fed", cal,
+                [{"name": "Bilans Fed", "width": 1, "color": rgba(GRAY, 50), "vals": walcl},
+                 {"name": "TGA", "width": 2, "color": RED, "vals": tga},
+                 {"name": "Rezerwy (WRESBAL)", "width": 2, "color": BLUE, "vals": res}], bars,
+                bg=out_bg, label={"text": txt, "y": res[-1], "color": out_bg[-1], "tc": "#000000"},
+                info={"script": "Skaner Scenariuszy Plynnosci Fed (lekcja 1)", "tf": "tygodniowy",
+                      "data": "FRED WALCL, WTREGEN, WRESBAL (mln USD → mld USD)",
+                      "lesson": "Okno 13 tygodni, jeden próg neutralności 0,1% bilansu Fed sprzed okna"}, ytitle="mld USD")
+
+
+PANELS = [("scanner", "Płynność systemowa", p_scanner_v1), ("scanner_v2", "Płynność systemowa", p_scanner), ("effr_iorb", "Płynność systemowa", p_effr_iorb),
           ("sofr_effr", "Płynność systemowa", p_sofr), ("curve", "Sentyment", p_curve),
           ("macro_pro", "Sentyment", p_macro), ("move", "Sentyment", p_move), ("gt_macro", "Makro", p_gt)]
