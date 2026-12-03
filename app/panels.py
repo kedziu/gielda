@@ -556,9 +556,34 @@ def p_repo_regime(c, bars):
                 ytitle="mld $")
 
 
+
+# ---------------------------------------------------------------- 11. Lekcja 7: EFFR vs IORB - dokladnie jak skrypt (progi 10/5 bp)
+def p_effr_iorb_script(c, bars, safe=10, danger=5):
+    ef = get(c, "EFFR")
+    cal = [d for d, _ in ef]
+    efv = [v for _, v in ef]
+    io = ffill_onto(cal, get(c, "IORB"))
+    sp = [None if a is None or b is None else (b - a) * 100.0 for a, b in zip(efv, io)]
+    col, cur = [], GRAY  # var color spreadColor = gray (trzyma poprzednia wartosc przy na)
+    for v in sp:
+        if v is not None:
+            cur = LIME if v >= safe else RED if v < danger else ORANGE
+        col.append(cur)
+    return pack("effr_iorb_script", "EFFR vs IORB – Liquidity Monitor (simple)", cal,
+                [{"name": "IORB - EFFR (bps)", "width": 2, "colors": col, "vals": sp}], bars,
+                hlines=[{"y": safe, "label": "Próg bezpieczny", "color": rgba(LIME, 60)},
+                        {"y": danger, "label": "Próg alarmowy", "color": rgba(RED, 60)},
+                        {"y": 0, "label": "Zero", "color": rgba(GRAY, 70)}],
+                info={"script": "EFFR vs IORB – Liquidity Monitor (simple) (lekcja 7)", "tf": "dzienny",
+                      "data": "FRED EFFR, IORB",
+                      "lesson": "Dokładnie wg skryptu: limonkowy ≥10 bp, czerwony <5 bp, pomarańczowy pomiędzy. W lekcji prowadzący mówi o skali 7/4/2/0 bp - to osobny panel „EFFR vs IORB”."},
+                ytitle="bp")
+
+
 PANELS = [("scanner", "Płynność systemowa", p_scanner_v1), ("scanner_v2", "Płynność systemowa", p_scanner), ("effr_iorb", "Płynność systemowa", p_effr_iorb),
           ("sofr_effr", "Płynność systemowa", p_sofr), ("curve", "Sentyment", p_curve),
           ("macro_pro", "Sentyment", p_macro), ("move", "Sentyment", p_move), ("gt_macro", "Makro", p_gt),
           ("multiplier", "Inflacja", p_multiplier), ("hp_index", "Inflacja", p_hp),
           ("eurodollar", "Waluty i kredyt", p_eurodollar), ("credit_destr", "Waluty i kredyt", p_credit_destr),
-          ("repo_regime", "Płynność systemowa", p_repo_regime)]
+          ("repo_regime", "Płynność systemowa", p_repo_regime),
+          ("effr_iorb_script", "Płynność systemowa", p_effr_iorb_script)]
