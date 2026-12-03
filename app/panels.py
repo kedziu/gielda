@@ -443,7 +443,79 @@ def p_hp(c, bars):
                       "lesson": "ROC 12 z wagami M2 0,35, NDX 0,25, DXY −0,20, US10Y 0,10, Core PCE 0,10; EMA 5. Wykres tygodniowy to założenie (skrypt nie podaje interwału wykresu)"}, ytitle="")
 
 
+
+# ---------------------------------------------------------------- 9. Lekcja 4: Eurodollar Stress i Tempo Niszczenia Kredytu
+def _ffill_na(x):
+    out, last = [], None
+    for v in x:
+        if v is not None:
+            last = v
+        out.append(last)
+    return out
+
+
+def _lowest(x, n):
+    return [None if i < n - 1 or None in x[i - n + 1:i + 1] else min(x[i - n + 1:i + 1]) for i in range(len(x))]
+
+
+def _highest(x, n):
+    return [None if i < n - 1 or None in x[i - n + 1:i + 1] else max(x[i - n + 1:i + 1]) for i in range(len(x))]
+
+
+def _daily_inputs(c):
+    d = get(c, "Y:DX-Y.NYB")
+    cal = [a for a, _ in d]
+    dxy = [v for _, v in d]
+    hy = ffill_onto(cal, get(c, "BAMLH0A0HYM2"))
+    sofr = ffill_onto(cal, get(c, "SOFR"))
+    return cal, dxy, hy, sofr
+
+
+def p_eurodollar(c, bars):
+    cal, dxy, hy, sofr = _daily_inputs(c)
+    L = 20
+    r = [_roc(_ffill_na(v), L) for v in (dxy, hy, sofr)]
+
+    def norm(x):
+        m, sd = sma(x, L), stdev(x, L)
+        return [None if a is None or b is None or b == 0 else a / b for a, b in zip(m, sd)]
+    n = [norm(v) for v in r]
+    stress = [None if None in t else t[0] + t[1] + t[2] for t in zip(*n)]
+    sm = ema(stress, 5)
+    col = [RED if (v is not None and v > 0) else GREEN for v in sm]
+    bg = [rgba(RED, 85) if (v is not None and v > 2) else "rgba(0,0,0,0)" for v in sm]
+    return pack("eurodollar", "Eurodollar Liquidity Stress Index", cal,
+                [{"name": "Eurodollar Stress Level", "width": 2, "colors": col, "vals": sm}], bars,
+                hlines=[{"y": 0, "label": "Linia Neutralna", "color": GRAY}], bg=bg,
+                info={"script": "Eurodollar Liquidity Stress Index (lekcja 4)", "tf": "dzienny",
+                      "data": "Yahoo DX-Y.NYB; FRED BAMLH0A0HYM2, SOFR",
+                      "lesson": "ROC 20 z DXY, spreadu HY i SOFR; norm = SMA/stdev (tak jak w skrypcie); suma, EMA 5; czerwony >0, tło przy >2"}, ytitle="")
+
+
+def p_credit_destr(c, bars):
+    cal, dxy, hy, sofr = _daily_inputs(c)
+    L, E = 20, 9
+
+    def normalize(x):
+        ll, hh = _lowest(x, L), _highest(x, L)
+        return [None if v is None or a is None or b is None or b == a else 100 * (v - a) / (b - a)
+                for v, a, b in zip(x, ll, hh)]
+    sn, dn = normalize(hy), normalize(dxy)
+    idx = [None if a is None or b is None else (a + b) / 2 for a, b in zip(sn, dn)]
+    sig = ema(idx, E)
+    bg = [rgba(RED, 90) if (v is not None and v > 80) else "rgba(0,0,0,0)" for v in idx]
+    return pack("credit_destr", "Tempo Niszczenia Kredytu & Popytu na USD", cal,
+                [{"name": "Indeks Stresu", "width": 2, "color": BLUE, "vals": idx},
+                 {"name": "Linia Sygnalna (EMA)", "width": 1, "color": ORANGE, "vals": sig}], bars,
+                hlines=[{"y": 80, "label": "Strefa Krytyczna (Destrukcja)", "color": RED},
+                        {"y": 20, "label": "Strefa Luzu Kredytowego", "color": GREEN}], bg=bg,
+                info={"script": "Tempo Niszczenia Kredytu & Popytu na USD (lekcja 4)", "tf": "dzienny",
+                      "data": "FRED BAMLH0A0HYM2; Yahoo DX-Y.NYB",
+                      "lesson": "Min-max 0–100 z okna 20 dla spreadu HY i DXY, średnia, EMA 9; >80 destrukcja, <20 luz; przecięcie sygnału z dołu = głód dolarów"}, ytitle="")
+
+
 PANELS = [("scanner", "Płynność systemowa", p_scanner_v1), ("scanner_v2", "Płynność systemowa", p_scanner), ("effr_iorb", "Płynność systemowa", p_effr_iorb),
           ("sofr_effr", "Płynność systemowa", p_sofr), ("curve", "Sentyment", p_curve),
           ("macro_pro", "Sentyment", p_macro), ("move", "Sentyment", p_move), ("gt_macro", "Makro", p_gt),
-          ("multiplier", "Inflacja", p_multiplier), ("hp_index", "Inflacja", p_hp)]
+          ("multiplier", "Inflacja", p_multiplier), ("hp_index", "Inflacja", p_hp),
+          ("eurodollar", "Waluty i kredyt", p_eurodollar), ("credit_destr", "Waluty i kredyt", p_credit_destr)]
